@@ -1,9 +1,13 @@
 package containers
 
 import (
+	"bytes"
 	"context"
+	"embed"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,12 +22,17 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+//go:embed testdata/test_ssh_key testdata/test_ssh_key.pub
+var builtinKeys embed.FS
+
 // SSHTestContainer is a wrapper around a testcontainers.Container that provides an SSH server
 type SSHTestContainer struct {
 	Container testcontainers.Container
 	Host      string
 	Port      nat.Port
 	User      string
+
+	privateKey string // not a slice, to keep the struct comparable
 }
 
 // NewSSHTestContainer creates a new SSH test container and returns an SSHTestContainer instance
@@ -47,9 +56,9 @@ func NewSSHTestContainerWithUser(ctx context.Context, t *testing.T, user string)
 // NewSSHTestContainerWithUserE creates a new SSH test container with a specific user.
 // Returns error instead of using require.NoError, suitable for TestMain usage.
 func NewSSHTestContainerWithUserE(ctx context.Context, user string) (*SSHTestContainer, error) {
-	pubKey, err := os.ReadFile("testdata/test_ssh_key.pub")
+	privateKey, pubKey, err := sshKeys()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read SSH public key: %w", err)
+		return nil, err
 	}
 
 	req := testcontainers.ContainerRequest{
@@ -57,7 +66,7 @@ func NewSSHTestContainerWithUserE(ctx context.Context, user string) (*SSHTestCon
 		ExposedPorts: []string{"2222/tcp"},
 		WaitingFor:   wait.NewLogStrategy("done.").WithStartupTimeout(time.Minute),
 		Files: []testcontainers.ContainerFile{
-			{HostFilePath: "testdata/test_ssh_key.pub", ContainerFilePath: "/authorized_key"},
+			{Reader: bytes.NewReader(pubKey), ContainerFilePath: "/authorized_key"},
 		},
 		Env: map[string]string{
 			"PUBLIC_KEY":  string(pubKey),
@@ -88,11 +97,30 @@ func NewSSHTestContainerWithUserE(ctx context.Context, user string) (*SSHTestCon
 	}
 
 	return &SSHTestContainer{
-		Container: container,
-		Host:      host,
-		Port:      nat.Port(port.String()),
-		User:      user,
+		Container:  container,
+		Host:       host,
+		Port:       nat.Port(port.String()),
+		User:       user,
+		privateKey: string(privateKey),
 	}, nil
+}
+
+// sshKeys reads the key pair from testdata of the tested package, or the built-in one if it has neither of the files
+func sshKeys() (private, public []byte, err error) {
+	const privateName, publicName = "testdata/test_ssh_key", "testdata/test_ssh_key.pub"
+	private, privateErr := os.ReadFile(privateName)
+	public, publicErr := os.ReadFile(publicName)
+	if errors.Is(privateErr, fs.ErrNotExist) && errors.Is(publicErr, fs.ErrNotExist) {
+		private, privateErr = builtinKeys.ReadFile(privateName)
+		public, publicErr = builtinKeys.ReadFile(publicName)
+	}
+	if privateErr != nil {
+		return nil, nil, fmt.Errorf("failed to read SSH private key: %w", privateErr)
+	}
+	if publicErr != nil {
+		return nil, nil, fmt.Errorf("failed to read SSH public key: %w", publicErr)
+	}
+	return private, public, nil
 }
 
 // Address returns the SSH server address in host:port format
@@ -102,12 +130,14 @@ func (sc *SSHTestContainer) Address() string {
 
 // connect establishes an SSH connection and returns a SFTP client
 func (sc *SSHTestContainer) connect(_ context.Context) (sftpClient *sftp.Client, sshClient *ssh.Client, err error) {
-	key, err := os.ReadFile("testdata/test_ssh_key")
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to read SSH private key: %w", err)
+	privateKey := []byte(sc.privateKey)
+	if len(privateKey) == 0 { // not made by one of the constructors
+		if privateKey, _, err = sshKeys(); err != nil {
+			return nil, nil, err
+		}
 	}
 
-	signer, err := ssh.ParsePrivateKey(key)
+	signer, err := ssh.ParsePrivateKey(privateKey)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to parse SSH private key: %w", err)
 	}
