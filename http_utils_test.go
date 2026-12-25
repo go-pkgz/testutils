@@ -11,12 +11,11 @@ import (
 )
 
 func TestMockHTTPServer(t *testing.T) {
-	// create a simple handler using ResponseRecorder for write error checking
+	// create a simple handler
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		// in real request handling, the error is typically ignored as it's a disconnect which HTTP server handles
-		// ResponseWriter interface doesn't have a way to check for errors in tests
 		_, err := w.Write([]byte(`{"status":"ok"}`))
 		if err != nil {
 			t.Logf("failed to write response: %v", err)

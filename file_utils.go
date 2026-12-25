@@ -24,7 +24,7 @@ func WriteTestFile(t *testing.T, content string) string {
 		}
 	})
 
-	// create a file with a unique name
+	// create the file, its directory has a unique name
 	tempFile := filepath.Join(tempDir, "testfile")
 	if err := os.WriteFile(tempFile, []byte(content), 0o600); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
