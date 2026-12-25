@@ -132,10 +132,6 @@ func TestFTPContainer(t *testing.T) {
 		// test with invalid local path
 		err := ftpContainer.SaveFile(ctx, "/path/does/not/exist.txt", "remote.txt")
 		require.Error(t, err)
-
-		// test with invalid path traversal attempt
-		err = ftpContainer.SaveFile(ctx, "../../../etc/passwd", "remote.txt")
-		require.Error(t, err)
 	})
 
 	t.Run("ListHome", func(t *testing.T) {
@@ -212,12 +208,12 @@ func TestFTPContainer(t *testing.T) {
 		}
 
 		// test with non-existent remote file
-		err := ftpContainer.GetFile(ctx, "non-existent-file.txt", filepath.Join(downloadDir, "non-existent.txt"))
-		require.Error(t, err)
-
-		// test with path traversal attempt
-		err = ftpContainer.GetFile(ctx, "file.txt", "../../../etc/malicious.txt")
-		require.Error(t, err)
+		localPath := filepath.Join(downloadDir, "non-existent.txt")
+		require.NoError(t, os.WriteFile(localPath, []byte("keep"), 0o600))
+		require.Error(t, ftpContainer.GetFile(ctx, "non-existent-file.txt", localPath))
+		content, err := os.ReadFile(localPath) // #nosec G304 -- safe file access in test
+		require.NoError(t, err)
+		require.Equal(t, "keep", string(content))
 	})
 
 	t.Run("SplitPath", func(t *testing.T) {
@@ -342,9 +338,9 @@ func TestFTPDeleteFile(t *testing.T) {
 	ftpContainer := NewFTPTestContainer(ctx, t)
 	defer func() { assert.NoError(t, ftpContainer.Close(context.Background())) }()
 
-	// create a temporary directory and test file
-	tempDir := t.TempDir()
-	testFile := filepath.Join(tempDir, "delete-test.txt")
+	// create a test file in a temporary directory
+	t.Chdir(t.TempDir())
+	testFile := "delete-test.txt"
 	testContent := "This file will be deleted"
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0o600))
 

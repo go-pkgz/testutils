@@ -261,20 +261,16 @@ func (fc *FTPTestContainer) GetFile(ctx context.Context, remotePath, localPath s
 	if err := os.MkdirAll(localDir, 0o750); err != nil {
 		return fmt.Errorf("failed to create local directory %s: %w", localDir, err)
 	}
-	// create file with secure permissions, validating path is within expected directory
-	if !strings.HasPrefix(filepath.Clean(localPath), filepath.Clean(localDir)) {
-		return fmt.Errorf("localPath %s attempts to escape from directory %s", localPath, localDir)
-	}
-	f, err := os.OpenFile(localPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- localPath validated above
-	if err != nil {
-		return fmt.Errorf("failed to create local file %s: %w", localPath, err)
-	}
-	defer f.Close()
 	r, err := c.Retr(filepath.ToSlash(remotePath))
 	if err != nil {
 		return fmt.Errorf("failed to retrieve remote file %s: %w", remotePath, err)
 	}
 	defer r.Close()
+	f, err := os.OpenFile(localPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- the path is set by the test
+	if err != nil {
+		return fmt.Errorf("failed to create local file %s: %w", localPath, err)
+	}
+	defer f.Close()
 	if _, err := io.Copy(f, r); err != nil {
 		return fmt.Errorf("failed to copy file content from %s to %s: %w", remotePath, localPath, err)
 	}
@@ -292,11 +288,7 @@ func (fc *FTPTestContainer) SaveFile(ctx context.Context, localPath, remotePath 
 			fmt.Printf("Warning: error closing FTP connection: %v\n", quitErr)
 		}
 	}()
-	// validate the file path to prevent path traversal
-	if !strings.HasPrefix(filepath.Clean(localPath), filepath.Clean(filepath.Dir(localPath))) {
-		return fmt.Errorf("localPath %s attempts to escape from its directory", localPath)
-	}
-	f, err := os.Open(localPath) // #nosec G304 -- localPath validated above
+	f, err := os.Open(localPath) // #nosec G304 -- the path is set by the test
 	if err != nil {
 		return fmt.Errorf("failed to open local file %s: %w", localPath, err)
 	}
