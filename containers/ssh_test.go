@@ -62,14 +62,12 @@ func TestSSHTestContainer(t *testing.T) {
 	})
 
 	t.Run("file operations", func(t *testing.T) {
+		t.Chdir(t.TempDir()) // without testdata, as in another module
 		ssh := NewSSHTestContainer(ctx, t)
 		defer func() { require.NoError(t, ssh.Close(ctx)) }()
 
-		// create a temporary directory for test files
-		tempDir := t.TempDir()
-
 		// create a test file
-		testFile := filepath.Join(tempDir, "test-file.txt")
+		testFile := "test-file.txt"
 		testContent := "Hello SFTP world!"
 		require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0o600))
 
@@ -92,7 +90,7 @@ func TestSSHTestContainer(t *testing.T) {
 		require.True(t, found, "Uploaded file not found in SSH container")
 
 		// test GetFile - download file from container
-		downloadedFile := filepath.Join(tempDir, "downloaded-file.txt")
+		downloadedFile := "downloaded-file.txt"
 		err = ssh.GetFile(ctx, remotePath, downloadedFile)
 		require.NoError(t, err, "Failed to download file from SSH container")
 
@@ -234,4 +232,32 @@ func TestSSHTestContainer(t *testing.T) {
 			require.NoError(t, err)
 		}
 	})
+}
+
+func TestSSHKeys(t *testing.T) {
+	builtinPrivate, err := builtinKeys.ReadFile("testdata/test_ssh_key")
+	require.NoError(t, err)
+	builtinPublic, err := builtinKeys.ReadFile("testdata/test_ssh_key.pub")
+	require.NoError(t, err)
+
+	t.Chdir(t.TempDir())
+	private, public, err := sshKeys()
+	require.NoError(t, err)
+	assert.Equal(t, builtinPrivate, private)
+	assert.Equal(t, builtinPublic, public)
+
+	require.NoError(t, os.Mkdir("testdata", 0o700))
+	require.NoError(t, os.WriteFile("testdata/test_ssh_key.pub", []byte("own public"), 0o600))
+	_, _, err = sshKeys()
+	require.ErrorContains(t, err, "failed to read SSH private key: open testdata/test_ssh_key: ")
+
+	require.NoError(t, os.WriteFile("testdata/test_ssh_key", []byte("own private"), 0o600))
+	private, public, err = sshKeys()
+	require.NoError(t, err)
+	assert.Equal(t, "own private", string(private))
+	assert.Equal(t, "own public", string(public))
+
+	require.NoError(t, os.Remove("testdata/test_ssh_key.pub"))
+	_, _, err = sshKeys()
+	require.ErrorContains(t, err, "failed to read SSH public key: open testdata/test_ssh_key.pub: ")
 }

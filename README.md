@@ -178,6 +178,8 @@ func TestWithSSH(t *testing.T) {
     
     // use ssh.Address() to get host:port
     // default user is "test"
+    // to connect with your own client, put its key pair into testdata/test_ssh_key and
+    // testdata/test_ssh_key.pub next to the test, a built-in pair is used without them
     sshAddr := ssh.Address()
     
     // Upload a file to the SSH server

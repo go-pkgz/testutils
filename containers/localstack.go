@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -131,10 +130,6 @@ func (lc *LocalstackTestContainer) GetFile(ctx context.Context, bucketName, obje
 		return fmt.Errorf("failed to create local directory %s: %w", localDir, err)
 	}
 
-	if !strings.HasPrefix(filepath.Clean(localPath), filepath.Clean(localDir)) {
-		return fmt.Errorf("localPath %s attempts to escape from directory %s", localPath, localDir)
-	}
-
 	// get object from S3
 	output, err := client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(bucketName),
@@ -146,7 +141,7 @@ func (lc *LocalstackTestContainer) GetFile(ctx context.Context, bucketName, obje
 	defer output.Body.Close()
 
 	// create local file
-	file, err := os.OpenFile(localPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- localPath validated above
+	file, err := os.OpenFile(localPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- the path is set by the test
 	if err != nil {
 		return fmt.Errorf("failed to create local file %s: %w", localPath, err)
 	}
@@ -167,12 +162,8 @@ func (lc *LocalstackTestContainer) SaveFile(ctx context.Context, localPath, buck
 		return fmt.Errorf("failed to create S3 client: %w", err)
 	}
 
-	if !strings.HasPrefix(filepath.Clean(localPath), filepath.Clean(filepath.Dir(localPath))) {
-		return fmt.Errorf("localPath %s attempts to escape from its directory", localPath)
-	}
-
 	// read local file
-	fileData, err := os.ReadFile(localPath) // #nosec G304 -- localPath validated above
+	fileData, err := os.ReadFile(localPath) // #nosec G304 -- the path is set by the test
 	if err != nil {
 		return fmt.Errorf("failed to read local file %s: %w", localPath, err)
 	}

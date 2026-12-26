@@ -122,8 +122,8 @@ func TestLocalstackTestContainer(t *testing.T) {
 		_, bucketName := ls.MakeS3Connection(ctx, t)
 
 		// create a temp directory and test file
-		tempDir := t.TempDir()
-		testFile := filepath.Join(tempDir, "test-s3-file.txt")
+		t.Chdir(t.TempDir())
+		testFile := "test-s3-file.txt"
 		testContent := "Hello S3 world!"
 		require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0o600))
 
@@ -146,7 +146,7 @@ func TestLocalstackTestContainer(t *testing.T) {
 		require.True(t, found, "Uploaded object not found in S3 bucket")
 
 		// test GetFile - download from S3
-		downloadedFile := filepath.Join(tempDir, "downloaded-s3-file.txt")
+		downloadedFile := "downloaded-s3-file.txt"
 		err = ls.GetFile(ctx, bucketName, objectKey, downloadedFile)
 		require.NoError(t, err, "Failed to download file from S3")
 
@@ -181,7 +181,7 @@ func TestLocalstackTestContainer(t *testing.T) {
 		}
 
 		for _, path := range prefixPaths {
-			testFilePath := filepath.Join(tempDir, filepath.Base(path))
+			testFilePath := filepath.Base(path)
 			require.NoError(t, os.WriteFile(testFilePath, []byte("Content for "+path), 0o600))
 			err := ls.SaveFile(ctx, testFilePath, bucketName, path)
 			require.NoError(t, err)
