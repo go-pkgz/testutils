@@ -24,6 +24,7 @@ type MySQLTestContainer struct {
 
 // NewMySQLTestContainer creates a new MySQL test container with default settings
 func NewMySQLTestContainer(ctx context.Context, t *testing.T) *MySQLTestContainer {
+	t.Helper()
 	return NewMySQLTestContainerWithDB(ctx, t, "test")
 }
 
@@ -35,6 +36,7 @@ func NewMySQLTestContainerE(ctx context.Context) (*MySQLTestContainer, error) {
 
 // NewMySQLTestContainerWithDB creates a new MySQL test container with a specific database name
 func NewMySQLTestContainerWithDB(ctx context.Context, t *testing.T, dbName string) *MySQLTestContainer {
+	t.Helper()
 	mc, err := NewMySQLTestContainerWithDBE(ctx, dbName)
 	require.NoError(t, err)
 	return mc

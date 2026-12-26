@@ -37,6 +37,7 @@ type SSHTestContainer struct {
 
 // NewSSHTestContainer creates a new SSH test container and returns an SSHTestContainer instance
 func NewSSHTestContainer(ctx context.Context, t *testing.T) *SSHTestContainer {
+	t.Helper()
 	return NewSSHTestContainerWithUser(ctx, t, "test")
 }
 
@@ -48,6 +49,7 @@ func NewSSHTestContainerE(ctx context.Context) (*SSHTestContainer, error) {
 
 // NewSSHTestContainerWithUser creates a new SSH test container with a specific user
 func NewSSHTestContainerWithUser(ctx context.Context, t *testing.T, user string) *SSHTestContainer {
+	t.Helper()
 	sc, err := NewSSHTestContainerWithUserE(ctx, user)
 	require.NoError(t, err)
 	return sc

@@ -24,6 +24,7 @@ type PostgresTestContainer struct {
 
 // NewPostgresTestContainer creates a new PostgreSQL test container with default settings
 func NewPostgresTestContainer(ctx context.Context, t *testing.T) *PostgresTestContainer {
+	t.Helper()
 	return NewPostgresTestContainerWithDB(ctx, t, "test")
 }
 
@@ -35,6 +36,7 @@ func NewPostgresTestContainerE(ctx context.Context) (*PostgresTestContainer, err
 
 // NewPostgresTestContainerWithDB creates a new PostgreSQL test container with a specific database name
 func NewPostgresTestContainerWithDB(ctx context.Context, t *testing.T, dbName string) *PostgresTestContainer {
+	t.Helper()
 	pc, err := NewPostgresTestContainerWithDBE(ctx, dbName)
 	require.NoError(t, err)
 	return pc

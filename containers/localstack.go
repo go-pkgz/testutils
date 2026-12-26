@@ -30,6 +30,7 @@ type LocalstackTestContainer struct {
 
 // NewLocalstackTestContainer creates a new Localstack test container and returns a LocalstackTestContainer instance
 func NewLocalstackTestContainer(ctx context.Context, t *testing.T) *LocalstackTestContainer {
+	t.Helper()
 	lc, err := NewLocalstackTestContainerE(ctx)
 	require.NoError(t, err)
 	return lc
@@ -82,6 +83,7 @@ func NewLocalstackTestContainerE(ctx context.Context) (*LocalstackTestContainer,
 
 // MakeS3Connection creates a new S3 connection using the test container endpoint and returns the connection and a bucket name
 func (lc *LocalstackTestContainer) MakeS3Connection(ctx context.Context, t *testing.T) (client *s3.Client, bucketName string) {
+	t.Helper()
 	cfg, err := config.LoadDefaultConfig(ctx,
 		config.WithRegion("us-east-1"),
 		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")),
