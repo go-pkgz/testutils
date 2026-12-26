@@ -24,6 +24,7 @@ type MongoTestContainer struct {
 
 // NewMongoTestContainer creates a new MongoDB test container
 func NewMongoTestContainer(ctx context.Context, t *testing.T, mongoVersion int) *MongoTestContainer {
+	t.Helper()
 	mc, err := NewMongoTestContainerE(ctx, mongoVersion)
 	require.NoError(t, err)
 	return mc

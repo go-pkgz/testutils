@@ -87,6 +87,7 @@ func TestLocalstackTestContainer(t *testing.T) {
 			Key:    aws.String("test-key"),
 		})
 		require.NoError(t, err)
+		defer result.Body.Close()
 
 		content, err := io.ReadAll(result.Body)
 		require.NoError(t, err)
@@ -125,6 +126,7 @@ func TestLocalstackTestContainer(t *testing.T) {
 			Key:    aws.String("test1"),
 		})
 		require.NoError(t, err)
+		defer result1.Body.Close()
 		content1, err := io.ReadAll(result1.Body)
 		require.NoError(t, err)
 		assert.Equal(t, "content1", string(content1))
@@ -135,6 +137,7 @@ func TestLocalstackTestContainer(t *testing.T) {
 			Key:    aws.String("test2"),
 		})
 		require.NoError(t, err)
+		defer result2.Body.Close()
 		content2, err := io.ReadAll(result2.Body)
 		require.NoError(t, err)
 		assert.Equal(t, "content2", string(content2))

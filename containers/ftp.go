@@ -34,6 +34,7 @@ type FTPTestContainer struct {
 // NewFTPTestContainer creates an FTP test container using delfer/alpine-ftp-server
 // with fixed host control port 2121 and passive ports 21000-21010.
 func NewFTPTestContainer(ctx context.Context, t *testing.T) *FTPTestContainer {
+	t.Helper()
 	fc, err := NewFTPTestContainerE(ctx)
 	require.NoError(t, err)
 	return fc
