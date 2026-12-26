@@ -3,6 +3,8 @@ package containers
 import (
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,29 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestLocalstackListFilesPages(t *testing.T) {
+	// S3 returns up to 1,000 objects in one response and a token to get the next ones
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/bucket", r.URL.Path)
+		assert.Equal(t, "docs/", r.URL.Query().Get("prefix"))
+		page := `<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>
+			<Contents><Key>docs/1</Key></Contents><Contents><Key>docs/2</Key></Contents>`
+		if r.URL.Query().Get("continuation-token") == "next" {
+			page = `<IsTruncated>false</IsTruncated><Contents><Key>docs/3</Key></Contents>`
+		}
+		_, _ = io.WriteString(w, `<ListBucketResult>`+page+`</ListBucketResult>`)
+	}))
+	defer ts.Close()
+
+	objects, err := (&LocalstackTestContainer{Endpoint: ts.URL}).ListFiles(context.Background(), "bucket", "docs/")
+	require.NoError(t, err)
+	keys := make([]string, 0, len(objects))
+	for _, obj := range objects {
+		keys = append(keys, aws.ToString(obj.Key))
+	}
+	assert.Equal(t, []string{"docs/1", "docs/2", "docs/3"}, keys)
+}
 
 func TestLocalstackTestContainer(t *testing.T) {
 	if testing.Short() {
