@@ -5,6 +5,7 @@
 - Test all packages: `go test -race -covermode=atomic -coverprofile=profile.cov ./...`
 - Run single test: `go test -run=TestName ./path/to/package`
 - Run test in verbose mode: `go test -v -run=TestName ./path/to/package`
+- CI skips TestFTPContainer and TestFTPDeleteFile (unless RUN_FTP_TESTS_ON_CI is set). After changing containers/ftp.go run `go test -race -run TestFTP ./containers/` locally with Docker
 - Lint: `golangci-lint run`
 
 ## Code Style Guidelines
