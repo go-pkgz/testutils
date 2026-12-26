@@ -141,6 +141,12 @@ func (fc *FTPTestContainer) connect(ctx context.Context) (*ftp.ServerConn, error
 	return c, nil
 }
 
+func quitFTP(c *ftp.ServerConn) {
+	if err := c.Quit(); err != nil {
+		fmt.Printf("Warning: error closing FTP connection: %v\n", err)
+	}
+}
+
 // createDirRecursive creates directories recursively, from the server root for an absolute path
 // and relative to the current working directory otherwise.
 func (fc *FTPTestContainer) createDirRecursive(c *ftp.ServerConn, remotePath string) error {
@@ -261,11 +267,7 @@ func (fc *FTPTestContainer) GetFile(ctx context.Context, remotePath, localPath s
 	if err != nil {
 		return fmt.Errorf("failed to connect to FTP server for GetFile: %w", err)
 	}
-	defer func() {
-		if quitErr := c.Quit(); quitErr != nil {
-			fmt.Printf("Warning: error closing FTP connection: %v\n", quitErr)
-		}
-	}()
+	defer quitFTP(c)
 	localDir := filepath.Dir(localPath)
 	if err := os.MkdirAll(localDir, 0o750); err != nil {
 		return fmt.Errorf("failed to create local directory %s: %w", localDir, err)
@@ -292,11 +294,7 @@ func (fc *FTPTestContainer) SaveFile(ctx context.Context, localPath, remotePath 
 	if err != nil {
 		return fmt.Errorf("failed to connect to FTP server for SaveFile: %w", err)
 	}
-	defer func() {
-		if quitErr := c.Quit(); quitErr != nil {
-			fmt.Printf("Warning: error closing FTP connection: %v\n", quitErr)
-		}
-	}()
+	defer quitFTP(c)
 	f, err := os.Open(localPath) // #nosec G304 -- the path is set by the test
 	if err != nil {
 		return fmt.Errorf("failed to open local file %s: %w", localPath, err)
@@ -320,11 +318,7 @@ func (fc *FTPTestContainer) ListFiles(ctx context.Context, remotePath string) ([
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to FTP server for ListFiles: %w", err)
 	}
-	defer func() {
-		if quitErr := c.Quit(); quitErr != nil {
-			fmt.Printf("Warning: error closing FTP connection: %v\n", quitErr)
-		}
-	}()
+	defer quitFTP(c)
 	cleanRemotePath := filepath.ToSlash(remotePath)
 	if cleanRemotePath == "" || cleanRemotePath == "." {
 		cleanRemotePath = "/"
@@ -348,11 +342,7 @@ func (fc *FTPTestContainer) DeleteFile(ctx context.Context, remotePath string) e
 	if err != nil {
 		return fmt.Errorf("failed to connect to FTP server for DeleteFile: %w", err)
 	}
-	defer func() {
-		if quitErr := c.Quit(); quitErr != nil {
-			fmt.Printf("Warning: error closing FTP connection: %v\n", quitErr)
-		}
-	}()
+	defer quitFTP(c)
 
 	cleanRemotePath := filepath.ToSlash(remotePath)
 	if err := c.Delete(cleanRemotePath); err != nil {

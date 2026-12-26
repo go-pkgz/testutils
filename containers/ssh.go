@@ -78,31 +78,15 @@ func NewSSHTestContainerWithUserE(ctx context.Context, user string) (*SSHTestCon
 		},
 	}
 
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: req,
-		Started:          true,
-	})
+	started, err := startMapped(ctx, &req, "ssh", "2222")
 	if err != nil {
-		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
-		return nil, fmt.Errorf("failed to create ssh container: %w", err)
-	}
-
-	host, err := container.Host(ctx)
-	if err != nil {
-		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
-		return nil, fmt.Errorf("failed to get container host: %w", err)
-	}
-
-	port, err := container.MappedPort(ctx, "2222")
-	if err != nil {
-		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
-		return nil, fmt.Errorf("failed to get mapped port: %w", err)
+		return nil, err
 	}
 
 	return &SSHTestContainer{
-		Container:  container,
-		Host:       host,
-		Port:       nat.Port(port.String()),
+		Container:  started.container,
+		Host:       started.host,
+		Port:       nat.Port(started.port.String()),
 		User:       user,
 		privateKey: string(privateKey),
 	}, nil
