@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 )
 
 // TestFTPContainer uses Testcontainers to manage the FTP server lifecycle.
@@ -318,6 +321,76 @@ func TestFTPContainerErrorHandling(t *testing.T) {
 		err = ftpContainer.handleMakeDirFailure(conn, "definitely_not_exists_dir", fmt.Errorf("simulated error"))
 		require.Error(t, err, "Should fail when directory doesn't exist")
 	})
+}
+
+func TestFTPContainerFailedStartRemovesContainer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping failed FTP container start test in short mode")
+	}
+
+	ctx := context.Background()
+	first := NewFTPTestContainer(ctx, t)
+	defer func() { require.NoError(t, first.Close(ctx)) }()
+
+	_, err := NewFTPTestContainerE(ctx)
+	require.ErrorContains(t, err, "failed to create ftp container")
+	states, err := containerStates("delfer/alpine-ftp-server:latest")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"running"}, states, "only the first container should remain")
+}
+
+func TestCanceledStartRemovesContainer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping canceled container start test in short mode")
+	}
+
+	tests := []struct {
+		name, image string
+		start       func(ctx context.Context) error
+	}{
+		{"localstack", "localstack/localstack:4.14.0", func(ctx context.Context) error { _, err := NewLocalstackTestContainerE(ctx); return err }},
+		{"mongo", "mongo:7", func(ctx context.Context) error { _, err := NewMongoTestContainerE(ctx, 7); return err }},
+		{"mysql", "mysql:8", func(ctx context.Context) error { _, err := NewMySQLTestContainerE(ctx); return err }},
+		{"postgres", "postgres:17", func(ctx context.Context) error { _, err := NewPostgresTestContainerE(ctx); return err }},
+		{"ssh", "lscr.io/linuxserver/openssh-server:latest", func(ctx context.Context) error { _, err := NewSSHTestContainerE(ctx); return err }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go func() {
+				defer cancel()
+				for ctx.Err() == nil {
+					if states, _ := containerStates(tt.image); slices.Contains(states, "running") {
+						return
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+			}()
+
+			require.ErrorIs(t, tt.start(ctx), context.Canceled)
+			states, err := containerStates(tt.image)
+			require.NoError(t, err)
+			assert.Empty(t, states)
+		})
+	}
+}
+
+func containerStates(image string) ([]string, error) {
+	out, err := exec.Command("docker", "ps", "--all", "--format",
+		`{{.State}} {{.Image}} {{.Label "org.testcontainers.sessionId"}}`).Output()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list containers: %w", err)
+	}
+	var states []string
+	for line := range strings.Lines(string(out)) {
+		f := strings.Fields(line)
+		if len(f) == 3 && f[1] == image && f[2] == testcontainers.SessionID() {
+			states = append(states, f[0])
+		}
+	}
+	return states, nil
 }
 
 // Test utility methods separately
