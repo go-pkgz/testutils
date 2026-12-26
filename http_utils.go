@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"testing/iotest"
 )
 
 // MockHTTPServer creates a test HTTP server with the given handler.
@@ -106,15 +107,17 @@ func HTTPRequestCaptor(t *testing.T, next http.Handler) (*RequestCaptor, http.Ha
 		if r.Body != nil {
 			// read body
 			bodyBytes, err := io.ReadAll(r.Body)
+			replay := io.Reader(bytes.NewReader(bodyBytes))
 			if err != nil {
 				t.Logf("failed to read request body: %v", err)
+				replay = io.MultiReader(replay, iotest.ErrReader(err)) // downstream handlers get the error too
 			}
 
 			// store the body in the record
 			record.Body = bodyBytes
 
 			// replace the body for downstream handlers
-			r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+			r.Body = io.NopCloser(replay)
 		}
 
 		// add the record to the captor

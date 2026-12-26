@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/require"
 )
@@ -127,4 +129,20 @@ func TestHTTPRequestCaptor(t *testing.T) {
 	// test Reset
 	captor.Reset()
 	require.Equal(t, 0, captor.Len(), "Reset didn't clear requests")
+}
+
+func TestHTTPRequestCaptorFailedBody(t *testing.T) {
+	var got []byte
+	var gotErr error
+	captor, handler := HTTPRequestCaptor(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got, gotErr = io.ReadAll(r.Body)
+	}))
+	body := io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", body))
+
+	rec, ok := captor.GetRequest(0)
+	require.True(t, ok)
+	require.Equal(t, "abc", string(rec.Body))
+	require.Equal(t, "abc", string(got))
+	require.ErrorIs(t, gotErr, io.ErrUnexpectedEOF)
 }
