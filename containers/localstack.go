@@ -54,47 +54,22 @@ func NewLocalstackTestContainerE(ctx context.Context) (*LocalstackTestContainer,
 		).WithDeadline(time.Minute),
 	}
 
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: req,
-		Started:          true,
-	})
+	started, err := startMapped(ctx, &req, "localstack", "4566")
 	if err != nil {
-		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
-		return nil, fmt.Errorf("failed to create localstack container: %w", err)
+		return nil, err
 	}
 
-	host, err := container.Host(ctx)
-	if err != nil {
-		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
-		return nil, fmt.Errorf("failed to get container host: %w", err)
-	}
-
-	port, err := container.MappedPort(ctx, "4566")
-	if err != nil {
-		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
-		return nil, fmt.Errorf("failed to get mapped port: %w", err)
-	}
-
-	endpoint := fmt.Sprintf("http://%s:%s", host, port.Port())
 	return &LocalstackTestContainer{
-		Container: container,
-		Endpoint:  endpoint,
+		Container: started.container,
+		Endpoint:  fmt.Sprintf("http://%s:%s", started.host, started.port.Port()),
 	}, nil
 }
 
 // MakeS3Connection creates a new S3 connection using the test container endpoint and returns the connection and a bucket name
 func (lc *LocalstackTestContainer) MakeS3Connection(ctx context.Context, t *testing.T) (client *s3.Client, bucketName string) {
 	t.Helper()
-	cfg, err := config.LoadDefaultConfig(ctx,
-		config.WithRegion("us-east-1"),
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")),
-	)
+	client, err := lc.createS3Client(ctx)
 	require.NoError(t, err)
-
-	client = s3.NewFromConfig(cfg, func(o *s3.Options) {
-		o.BaseEndpoint = aws.String(lc.Endpoint)
-		o.UsePathStyle = true
-	})
 
 	bucketName = fmt.Sprintf("test-bucket-%d-%d", time.Now().UnixNano(), lc.counter.Add(1))
 	_, err = client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucketName)})
