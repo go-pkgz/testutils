@@ -68,18 +68,19 @@ func NewMySQLTestContainerWithDBE(ctx context.Context, dbName string) (*MySQLTes
 		Started:          true,
 	})
 	if err != nil {
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to create mysql container: %w", err)
 	}
 
 	host, err := container.Host(ctx)
 	if err != nil {
-		_ = container.Terminate(ctx)
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to get container host: %w", err)
 	}
 
 	port, err := container.MappedPort(ctx, "3306")
 	if err != nil {
-		_ = container.Terminate(ctx)
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to get mapped port: %w", err)
 	}
 

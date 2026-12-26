@@ -88,13 +88,14 @@ func NewFTPTestContainerE(ctx context.Context) (*FTPTestContainer, error) {
 	})
 	if err != nil {
 		logContainerLogs(ctx, container)
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to create ftp container: %w", err)
 	}
 	fmt.Printf("FTP container created and started (ID: %s)\n", container.GetContainerID())
 
 	host, err := container.Host(ctx)
 	if err != nil {
-		_ = container.Terminate(ctx)
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to get container host: %w", err)
 	}
 

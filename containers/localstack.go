@@ -59,18 +59,19 @@ func NewLocalstackTestContainerE(ctx context.Context) (*LocalstackTestContainer,
 		Started:          true,
 	})
 	if err != nil {
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to create localstack container: %w", err)
 	}
 
 	host, err := container.Host(ctx)
 	if err != nil {
-		_ = container.Terminate(ctx)
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to get container host: %w", err)
 	}
 
 	port, err := container.MappedPort(ctx, "4566")
 	if err != nil {
-		_ = container.Terminate(ctx)
+		_ = testcontainers.TerminateContainer(container, testcontainers.StopTimeout(0))
 		return nil, fmt.Errorf("failed to get mapped port: %w", err)
 	}
 
