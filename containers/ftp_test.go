@@ -134,6 +134,23 @@ func TestFTPContainer(t *testing.T) {
 		require.Error(t, err)
 	})
 
+	t.Run("UploadAbsolutePath", func(t *testing.T) {
+		localPath := filepath.Join(tempDir, "test1.txt")
+		require.NoError(t, ftpContainer.SaveFile(ctx, localPath, "/ftp/ftpuser/abs/nested/file.txt"))
+
+		downloadPath := filepath.Join(t.TempDir(), "file.txt")
+		require.NoError(t, ftpContainer.GetFile(ctx, "abs/nested/file.txt", downloadPath))
+		content, err := os.ReadFile(downloadPath) // #nosec G304 -- safe file access in test
+		require.NoError(t, err)
+		assert.Equal(t, testFiles["test1.txt"], content)
+
+		entries, err := ftpContainer.ListFiles(ctx, "/ftp/ftpuser")
+		require.NoError(t, err)
+		for _, entry := range entries {
+			assert.NotEqual(t, "ftp", entry.Name, "absolute path created under the login directory")
+		}
+	})
+
 	t.Run("ListHome", func(t *testing.T) {
 		// *** List the explicit home directory path ***
 		// using "." might be less reliable if connection state resets
