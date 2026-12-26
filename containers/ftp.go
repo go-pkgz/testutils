@@ -139,7 +139,8 @@ func (fc *FTPTestContainer) connect(ctx context.Context) (*ftp.ServerConn, error
 	return c, nil
 }
 
-// createDirRecursive creates directories recursively relative to the current working directory.
+// createDirRecursive creates directories recursively, from the server root for an absolute path
+// and relative to the current working directory otherwise.
 func (fc *FTPTestContainer) createDirRecursive(c *ftp.ServerConn, remotePath string) error {
 	parts := splitPath(remotePath)
 	if len(parts) == 0 {
@@ -150,6 +151,12 @@ func (fc *FTPTestContainer) createDirRecursive(c *ftp.ServerConn, remotePath str
 	originalWD, err := fc.saveCurrentDirectory(c)
 	if err == nil {
 		defer fc.restoreWorkingDirectory(c, originalWD)
+	}
+
+	if strings.HasPrefix(filepath.ToSlash(remotePath), "/") {
+		if err := c.ChangeDir("/"); err != nil {
+			return fmt.Errorf("failed to change to the root directory: %w", err)
+		}
 	}
 
 	// process each directory in the path
