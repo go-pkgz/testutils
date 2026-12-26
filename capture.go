@@ -12,107 +12,72 @@ import (
 // CaptureStdout captures os.Stdout output from the provided function.
 func CaptureStdout(t *testing.T, f func()) string {
 	t.Helper()
-	old := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	os.Stdout = w
-	defer func() { os.Stdout = old }()
-
-	var buf bytes.Buffer
-	var wg sync.WaitGroup
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-		_, err := io.Copy(&buf, r)
-		if err != nil {
-			t.Errorf("failed to read captured stdout: %v", err)
-		}
-	}()
-
+	out := startCapture(t, &os.Stdout, "stdout")
+	defer out.stop()
 	f()
-	_ = w.Close()
-	wg.Wait()
-	return buf.String()
+	_ = out.w.Close()
+	return out.output()
 }
 
 // CaptureStderr captures os.Stderr output from the provided function.
 func CaptureStderr(t *testing.T, f func()) string {
 	t.Helper()
-	old := os.Stderr
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	os.Stderr = w
-	defer func() { os.Stderr = old }()
-
-	var buf bytes.Buffer
-	var wg sync.WaitGroup
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-		_, err := io.Copy(&buf, r)
-		if err != nil {
-			t.Errorf("failed to read captured stderr: %v", err)
-		}
-	}()
-
+	out := startCapture(t, &os.Stderr, "stderr")
+	defer out.stop()
 	f()
-	_ = w.Close()
-	wg.Wait()
-	return buf.String()
+	_ = out.w.Close()
+	return out.output()
 }
 
 // CaptureStdoutAndStderr captures os.Stdout and os.Stderr output from the provided function.
 func CaptureStdoutAndStderr(t *testing.T, f func()) (stdout, stderr string) {
 	t.Helper()
-	oldout, olderr := os.Stdout, os.Stderr
-	rOut, wOut, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	rErr, wErr, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	os.Stdout = wOut
-	os.Stderr = wErr
-	defer func() {
-		os.Stdout = oldout
-		os.Stderr = olderr
-	}()
-
-	var outBuf, errBuf bytes.Buffer
-	var wg sync.WaitGroup
-	wg.Add(2)
-
-	go func() {
-		defer wg.Done()
-		_, err := io.Copy(&outBuf, rOut)
-		if err != nil {
-			t.Errorf("failed to read captured stdout: %v", err)
-		}
-	}()
-
-	go func() {
-		defer wg.Done()
-		_, err := io.Copy(&errBuf, rErr)
-		if err != nil {
-			t.Errorf("failed to read captured stderr: %v", err)
-		}
-	}()
-
+	out := startCapture(t, &os.Stdout, "stdout")
+	defer out.stop()
+	errOut := startCapture(t, &os.Stderr, "stderr")
+	defer errOut.stop()
 	f()
-	_ = wOut.Close()
-	_ = wErr.Close()
-	wg.Wait()
+	_ = out.w.Close() // both before output, as a process can write to one stream until the other is closed
+	_ = errOut.w.Close()
+	return out.output(), errOut.output()
+}
 
-	return outBuf.String(), errBuf.String()
+// capture reads what is written to a stream through a pipe
+type capture struct {
+	stream **os.File
+	old    *os.File
+	w      *os.File
+	buf    bytes.Buffer
+	wg     sync.WaitGroup
+}
+
+func startCapture(t *testing.T, stream **os.File, name string) *capture {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c := &capture{stream: stream, old: *stream, w: w}
+	c.wg.Go(func() {
+		defer r.Close()
+		if _, err := io.Copy(&c.buf, r); err != nil {
+			t.Errorf("failed to read captured %s: %v", name, err)
+		}
+	})
+	*stream = w
+	return c
+}
+
+// stop restores the stream and closes the pipe. It doesn't wait for the reader: after a panic, a child process can
+// still have the pipe open.
+func (c *capture) stop() {
+	*c.stream = c.old
+	_ = c.w.Close()
+}
+
+// output waits until the pipe is closed everywhere and returns what was written
+func (c *capture) output() string {
+	c.wg.Wait()
+	return c.buf.String()
 }

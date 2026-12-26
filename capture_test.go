@@ -3,9 +3,12 @@ package testutils
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -187,41 +190,65 @@ func TestCaptureStdoutAndStderr(t *testing.T) {
 
 // TestCaptureFunctionErrors tests edge cases for the capture functions
 func TestCaptureFunctionErrors(t *testing.T) {
-	t.Run("panic in function", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("Expected panic")
+	tests := []struct {
+		name    string
+		streams []**os.File
+		capture func(*testing.T, func())
+	}{
+		{"stdout", []**os.File{&os.Stdout}, func(t *testing.T, f func()) { CaptureStdout(t, f) }},
+		{"stderr", []**os.File{&os.Stderr}, func(t *testing.T, f func()) { CaptureStderr(t, f) }},
+		{"stdout and stderr", []**os.File{&os.Stdout, &os.Stderr}, func(t *testing.T, f func()) { CaptureStdoutAndStderr(t, f) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+" with panic", func(t *testing.T) {
+			var old, writers []*os.File
+			for _, stream := range tt.streams {
+				old = append(old, *stream)
 			}
-		}()
-
-		CaptureStdout(t, func() {
-			panic("test panic")
-		})
-	})
-
-	t.Run("stderr with panic", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("Expected panic")
+			var waited atomic.Bool
+			require.PanicsWithValue(t, "test panic", func() {
+				tt.capture(t, func() {
+					for _, stream := range tt.streams {
+						writers = append(writers, *stream)
+					}
+					cat := exec.Command("cat") // has the pipes open until its input is closed
+					if cat.Err == nil {
+						cat.Stdout, cat.Stderr = writers[0], writers[len(writers)-1]
+						stdin, err := cat.StdinPipe()
+						require.NoError(t, err)
+						require.NoError(t, cat.Start())
+						timer := time.AfterFunc(10*time.Second, func() {
+							waited.Store(true)
+							_ = stdin.Close()
+						})
+						t.Cleanup(func() {
+							timer.Stop()
+							_ = stdin.Close()
+							_ = cat.Wait()
+						})
+					}
+					panic("test panic")
+				})
+			})
+			require.False(t, waited.Load(), "waited for the end of the process")
+			for i, stream := range tt.streams {
+				require.Same(t, old[i], *stream)
+				require.ErrorIs(t, writers[i].Close(), os.ErrClosed)
 			}
-		}()
-
-		CaptureStderr(t, func() {
-			panic("test panic")
 		})
-	})
+	}
+}
 
-	t.Run("stdout and stderr with panic", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("Expected panic")
-			}
-		}()
-
-		CaptureStdoutAndStderr(t, func() {
-			panic("test panic")
+func TestCaptureNested(t *testing.T) {
+	outer := CaptureStdout(t, func() {
+		fmt.Print("before")
+		inner := CaptureStdout(t, func() {
+			fmt.Print("inner")
 		})
+		require.Equal(t, "inner", inner)
+		fmt.Print("after")
 	})
+	require.Equal(t, "beforeafter", outer)
 }
 
 // TestCaptureWithOutput tests capturing output when the function has early returns
