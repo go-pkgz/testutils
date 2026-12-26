@@ -198,12 +198,17 @@ func (lc *LocalstackTestContainer) ListFiles(ctx context.Context, bucketName, pr
 		input.Prefix = aws.String(prefix)
 	}
 
-	output, err := client.ListObjectsV2(ctx, input)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list objects in bucket %s: %w", bucketName, err)
+	var objects []types.Object
+	pages := s3.NewListObjectsV2Paginator(client, input)
+	for pages.HasMorePages() {
+		output, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list objects in bucket %s: %w", bucketName, err)
+		}
+		objects = append(objects, output.Contents...)
 	}
 
-	return output.Contents, nil
+	return objects, nil
 }
 
 // DeleteFile deletes an object from S3
